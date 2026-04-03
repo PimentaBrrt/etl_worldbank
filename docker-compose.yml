@@ -1,0 +1,38 @@
+version: "3.9"
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    container_name: wb_postgres
+    environment:
+      POSTGRES_DB:       ${DB_NAME:-worldbank}
+      POSTGRES_USER:     ${DB_USER:-etluser}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-etlpassword}
+    volumes:
+      # Volume nomeado para persistência dos dados entre execuções
+      - pg_data:/var/lib/postgresql/data
+      # DDL executado automaticamente na primeira inicialização
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-etluser} -d ${DB_NAME:-worldbank}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  etl:
+    build: .
+    container_name: wb_etl
+    env_file: .env
+    environment:
+      DB_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy   # aguarda o Postgres estar pronto
+    # Reinicia em caso de falha transitória de rede
+    restart: on-failure
+
+volumes:
+  pg_data:
