@@ -20,9 +20,9 @@ DATABASE_URL = (
 # ── API do Banco Mundial ──────────────────────────────────────
 WB_BASE_URL   = "https://api.worldbank.org/v2"
 WB_FORMAT     = "json"
-WB_PER_PAGE   = 300      # países por página
-WB_IND_PER_PAGE = 1000   # registros por página de indicador
-WB_MRV        = 20       # últimos N anos (cobre de 2010 ao presente)
+WB_PER_PAGE     = 300    # países por página
+WB_IND_PER_PAGE = 100    # registros por página de indicador (por país — payload pequeno)
+WB_MRV          = 20     # últimos N anos (cobre de 2010 ao presente)
 
 # Grupos de renda aceitos (exclui agregados)
 INCOME_GROUPS = {"LIC", "LMC", "UMC", "MIC", "HIC"}
@@ -42,4 +42,12 @@ YEAR_MAX = datetime.now().year
 
 # ── Retry / backoff ───────────────────────────────────────────
 RETRY_TOTAL   = 3
-RETRY_BACKOFF = 2.0   # segundos de espera base (dobra a cada tentativa)
+RETRY_BACKOFF = 1.0   # segundos de espera base (dobra a cada tentativa)
+
+# ── Timeout e concorrência ────────────────────────────────────
+# Timeout curto por request: falha rápido e deixa o retry agir.
+# 30s gerava ~104s de espera por país com falha; 10s reduz para ~33s.
+REQUEST_TIMEOUT = 20   # segundos por request HTTP
+# Threads simultâneos para busca de indicadores por país.
+# Valor conservador para não sobrecarregar a API do Banco Mundial.
+MAX_WORKERS = 16

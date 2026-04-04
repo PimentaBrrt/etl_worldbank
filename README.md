@@ -111,7 +111,7 @@ SELECT COUNT(*) FROM countries;
 ```
  count
 -------
-   217
+   215
 (1 row)
 ```
 
@@ -127,12 +127,11 @@ ORDER BY 2 DESC;
 ```
  income_group | count
 --------------+-------
- HIC          |    80
+ HIC          |    86
  UMC          |    54
- LMC          |    54
- LIC          |    26
- MIC          |     3
-(5 rows)
+ LMC          |    50
+ LIC          |    25
+(4 rows)
 ```
 
 ### 3. Volume e taxa de nulos por indicador
@@ -144,16 +143,16 @@ SELECT
 FROM wdi_facts
 GROUP BY indicator_code;
 ```
-**Saída esperada:** cada indicador com centenas de observações; nulos esperados por ausência de dados em países ou anos específicos.
+**Saída esperada:** cada indicador com centenas ou milhares de observações.
 
 ```
-     indicator_code      |  obs  | nulls
--------------------------+-------+-------
- EG.ELC.ACCS.ZS          |  1820 |   143
- NY.GDP.PCAP.KD          |  2174 |    89
- SE.XPD.TOTL.GD.ZS       |  1560 |   312
- SH.XPD.CHEX.GD.ZS       |  2089 |    54
- SP.POP.TOTL             |  2175 |     0
+  indicator_code   | obs  | nulls
+-------------------+------+-------
+ SE.XPD.TOTL.GD.ZS | 2206 |     0
+ NY.GDP.PCAP.KD    | 3084 |     0
+ SP.POP.TOTL       | 3225 |     0
+ SH.XPD.CHEX.GD.ZS | 2680 |     0
+ EG.ELC.ACCS.ZS    | 2982 |     0
 (5 rows)
 ```
 
@@ -169,19 +168,24 @@ ORDER BY c.name, f.year;
 **Saída esperada:** série histórica de PIB per capita do Brasil, EUA, China, Alemanha e Nigéria.
 
 ```
-   name    | year |    value
------------+------+------------
- Brazil    | 2010 |  11208.5600
- Brazil    | 2011 |  11660.3200
- ...
- China     | 2010 |   4550.1200
- ...
- Germany   | 2010 |  40895.3300
- ...
- Nigeria   | 2010 |   2338.4400
- ...
- US        | 2010 |  49267.0000
- ...
+     name      | year |   value
+---------------+------+------------
+ Brazil        | 2010 |  8792.6333
+...
+ Brazil        | 2024 |  9566.7441
+ China         | 2010 |  5764.8653
+...
+ China         | 2024 | 13121.6770
+ Germany       | 2010 | 38526.7371
+...
+ Germany       | 2024 | 44027.7632
+ Nigeria       | 2010 |  2315.4668
+...
+ Nigeria       | 2024 |  2324.6488
+ United States | 2010 | 52555.7695
+...
+ United States | 2024 | 66356.1707
+(75 rows)
 ```
 
 ### 5. Idempotência (reexecutar e comparar)
@@ -200,11 +204,11 @@ SELECT COUNT(*) FROM wdi_facts;
 
 ## Decisões Técnicas
 
-**SQLAlchemy ORM vs Core:** Optamos pelo ORM com `DeclarativeBase` porque as entidades do domínio (países, indicadores, fatos) mapeiam naturalmente para classes. O upsert usa o dialeto Core (`pg_insert`) direto sobre as classes ORM, evitando SQL literal e mantendo a segurança de tipos.
+**SQLAlchemy ORM vs Core:** Optei pelo ORM com `DeclarativeBase` porque as entidades do domínio (países, indicadores, fatos) mapeiam naturalmente para classes. O upsert usa o dialeto Core (`pg_insert`) direto sobre as classes ORM, evitando SQL literal e mantendo a segurança de tipos.
 
 **Chunks no upsert de wdi_facts:** A tabela de fatos pode conter dezenas de milhares de registros. Inserir em um único statement causaria statements PostgreSQL muito grandes. O pipeline divide em chunks de 2.000 registros, equilibrando throughput e uso de memória.
 
-**`mrv=20` na extração:** O parâmetro `mrv` (most recent values) foi configurado para 20 anos para garantir cobertura desde 2010 mesmo que a API retorne dados de anos mais recentes primeiro. O filtro temporal T4 descarta o excedente.
+**Endpoint por país em vez de `/all/`:** O endpoint `/v2/country/all/indicator/{id}` retorna dados de todos os países em um único payload, causando timeout consistente. A solução adotada foi iterar pelos ISO2 válidos e chamar `/v2/country/{iso}/indicator/{id}` individualmente. Cada request retorna ~10–20 registros e completa em menos de 1 segundo. O custo é um número maior de chamadas HTTP (~217 países × 5 indicadores = ~1.085 requests), totalmente gerenciável com o retry já existente.
 
 **Dependência `depends_on` com `condition: service_healthy`:** O container ETL só inicia após o Postgres responder ao `pg_isready`, eliminando race conditions sem precisar de scripts `wait-for-it.sh` externos.
 

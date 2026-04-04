@@ -45,14 +45,18 @@ def _safe_int(value) -> Optional[int]:
 
 def _is_real_country(iso2: Optional[str], income_group: Optional[str]) -> bool:
     """
-    T1: País real tem ISO2 com exatamente 2 caracteres e pertence
-    a um grupo de renda reconhecido (LIC, MIC, HIC e subgrupos).
-    Agregados regionais possuem códigos de 3 letras maiúsculas ou
-    não têm grupo de renda definido.
+    T1: País real tem iso2Code preenchido (campo distinto do "id" ISO3)
+    e pertence a um grupo de renda reconhecido (LIC, MIC, HIC e subgrupos).
+
+    Nota: o enunciado original sugeria checar len(id) == 2, mas o campo
+    "id" no endpoint /v2/country é o ISO3 (3 letras, ex: "BRA"). O ISO2
+    fica em "iso2Code". Agregados regionais (EAS, WLD, etc.) têm
+    "iso2Code" vazio e/ou incomeLevel.id == "NA", servindo como
+    critério de exclusão confiável.
     """
-    if not iso2 or len(iso2) != 2:
+    if not iso2:
         return False
-    if not income_group:
+    if not income_group or income_group == "NA":
         return False
     return income_group in INCOME_GROUPS
 
@@ -69,8 +73,9 @@ def transform_countries(raw_countries: list[dict]) -> list[dict]:
 
     for rec in raw_countries:
         # T2 — limpeza de strings
-        iso2         = _safe_str(rec.get("id"))
-        iso3         = _safe_str(rec.get("iso2Code") or rec.get("iso3code") or rec.get("isoCode"))
+        # No endpoint /v2/country: "id" = ISO3 (ex: "BRA"), "iso2Code" = ISO2 (ex: "BR")
+        iso2         = _safe_str(rec.get("iso2Code"))
+        iso3         = _safe_str(rec.get("id"))
         name         = _safe_str(rec.get("name"))
         capital      = _safe_str(rec.get("capitalCity"))
         income_raw   = _safe_str(rec.get("incomeLevel", {}).get("id") if isinstance(rec.get("incomeLevel"), dict) else None)
@@ -90,7 +95,7 @@ def transform_countries(raw_countries: list[dict]) -> list[dict]:
 
         transformed.append({
             "iso2_code":    iso2,
-            "iso3_code":    _safe_str(rec.get("iso2Code")) or iso3,  # campo iso3 do JSON
+            "iso3_code":    iso3,
             "name":         name,
             "region":       region,
             "income_group": income_raw,
